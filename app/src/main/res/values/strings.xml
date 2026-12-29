@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">Vibe</string>
+    <string name="auth_title_welcome">Welcome to Vibe</string>
+    <string name="auth_title_signup">Create Account</string>
+    <string name="auth_subtitle_login">Sign in to explore stories, reels &amp; customizable creator spaces.</string>
+    <string name="auth_subtitle_signup">Join with Google to sync your profile, posts &amp; theme everywhere.</string>
+    <string name="auth_tab_login">Log In</string>
+    <string name="auth_tab_signup">Sign Up</string>
+    <string name="auth_remember_me">Keep me signed in on this device</string>
+    <string name="auth_agree_terms">I agree to Terms &amp; Privacy Policy</string>
+    <string name="auth_btn_login_google">Log In with Google</string>
+    <string name="auth_btn_signup_google">Sign Up with Google</string>
+    <string name="auth_google_verified">Continue with Google</string>
+</resources>
