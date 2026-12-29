@@ -56,10 +56,72 @@ jobs:
             exit 1
           fi
 
+      - name: Set up Android SDK 37
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [[ ! -d "$SDK_ROOT" ]]; then
+            echo "::error::Android SDK root directory not found at ${SDK_ROOT}."
+            exit 1
+          fi
+
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
+          export ANDROID_HOME="$SDK_ROOT"
+          export ANDROID_SDK_ROOT="$SDK_ROOT"
+
+          SDKMANAGER=""
+          if command -v sdkmanager >/dev/null 2>&1; then
+            SDKMANAGER="$(command -v sdkmanager)"
+          elif [[ -x "${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" ]]; then
+            SDKMANAGER="${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          else
+            FOUND="$(find "${SDK_ROOT}/cmdline-tools" -maxdepth 3 -type f -name sdkmanager 2>/dev/null | sort | tail -n 1 || true)"
+            if [[ -n "$FOUND" && -x "$FOUND" ]]; then
+              SDKMANAGER="$FOUND"
+            fi
+          fi
+
+          if [[ -z "$SDKMANAGER" ]]; then
+            echo "::error::sdkmanager was not found inside ${SDK_ROOT}."
+            exit 1
+          fi
+
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          echo "${SDK_ROOT}/platform-tools" >> "$GITHUB_PATH"
+
+          echo "Using sdkmanager: ${SDKMANAGER}"
+          echo "Accepting Android SDK licenses..."
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          set -o pipefail
+
+          echo "Installing platform-tools and build-tools;37.0.0..."
+          "$SDKMANAGER" --install "platform-tools" "build-tools;37.0.0"
+
+          if [[ ! -d "${SDK_ROOT}/platforms/android-37.0" && ! -d "${SDK_ROOT}/platforms/android-37" ]]; then
+            echo "Installing platforms;android-37.0..."
+            if ! "$SDKMANAGER" --install "platforms;android-37.0"; then
+              echo "::warning::platforms;android-37.0 install failed, trying platforms;android-37..."
+              "$SDKMANAGER" --install "platforms;android-37"
+            fi
+          fi
+
+          if [[ -d "${SDK_ROOT}/platforms/android-37.0" && ! -e "${SDK_ROOT}/platforms/android-37" ]]; then
+            ln -s "${SDK_ROOT}/platforms/android-37.0" "${SDK_ROOT}/platforms/android-37"
+          fi
+
+          echo "Installed platforms:"
+          ls -1 "${SDK_ROOT}/platforms"
+          echo "Installed build-tools:"
+          ls -1 "${SDK_ROOT}/build-tools"
+
       - name: Set up Gradle 9.3.1
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "9.3.1"
+          cache-provider: basic
 
       - name: Create temporary debug keystore
         shell: bash
@@ -75,8 +137,8 @@ jobs:
             exit 1
           fi
 
-          "${JAVA_HOME}/bin/keytool" -genkeypair \
-            -v \
+          KEYTOOL_LOG="${RUNNER_TEMP}/keytool-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.log"
+          if ! "${JAVA_HOME}/bin/keytool" -genkeypair \
             -keystore ./debug.keystore \
             -storepass android \
             -alias androiddebugkey \
@@ -84,7 +146,13 @@ jobs:
             -keyalg RSA \
             -keysize 2048 \
             -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
+            -dname "CN=Android Debug,O=Android,C=US" >"$KEYTOOL_LOG" 2>&1; then
+            echo "::error::keytool failed to create temporary ./debug.keystore:"
+            cat "$KEYTOOL_LOG"
+            rm -f "$KEYTOOL_LOG"
+            exit 1
+          fi
+          rm -f "$KEYTOOL_LOG"
 
           if [[ ! -f "./debug.keystore" || ! -s "./debug.keystore" ]]; then
             echo "::error::Failed to create temporary ./debug.keystore."
